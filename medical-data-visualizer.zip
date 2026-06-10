@@ -1,0 +1,96 @@
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+import numpy as np
+
+# [1] استيراد البيانات من ملف الـ CSV
+df = pd.read_csv('medical_examination.csv')
+
+# [2] إضافة عمود الوزن الزائد (Overweight)
+# حساب مؤشر كتلة الجسم BMI = الوزن بالكيلوجرام / (الطول بالمتر)^2
+# الطول في الملف بالسنتيمتر، لذا نقسمه على 100 لتحويله إلى متر
+bmi = df['weight'] / ((df['height'] / 100) ** 2)
+df['overweight'] = (bmi > 25).astype(int)
+
+# [3] توحيد البيانات (Normalization)
+# إذا كانت القيمة 1 (طبيعي) تصبح 0 (جيد). إذا كانت أكبر من 1 تصبح 1 (سيء)
+df['cholesterol'] = (df['cholesterol'] > 1).astype(int)
+df['gluc'] = (df['gluc'] > 1).astype(int)
+
+
+# [4] دالة رسم المخطط الفئوي (Categorical Plot)
+def draw_cat_plot():
+    # [5] تحويل الجدول للشكل الطولي (Long Format) باستخدام pd.melt
+    # نحدد الأعمدة التي نريد إظهار تكرارها بناءً على حالة مرض القلب (cardio)
+    df_cat = pd.melt(
+        df, 
+        id_vars=['cardio'], 
+        value_vars=['cholesterol', 'gluc', 'smoke', 'alco', 'active', 'overweight']
+    )
+
+    # [6] تجميع البيانات وحساب التكرارات (Counts) لكل ميزة
+    # نستخدم .groupby للحصول على عمود يحتوي على المجموع ونعيد تسميته إلى 'total'
+    df_cat = df_cat.groupby(['cardio', 'variable', 'value'], as_index=False).size()
+    df_cat = df_cat.rename(columns={'size': 'total'})
+    
+
+    # [7] رسم المخطط باستخدام sns.catplot
+    # المخطط مقسم إلى لوحتين (Panels) بناءً على col='cardio'
+    g = sns.catplot(
+        x='variable', 
+        y='total', 
+        hue='value', 
+        col='cardio', 
+        data=df_cat, 
+        kind='bar'
+    )
+
+    # [8] تخزين الرسم البياني في المتغير fig لتمرير الاختبار التلقائي
+    fig = g.fig
+
+    # [9] سطر مجهز من المنصة لإخراج الصورة (لا تعدله)
+    fig.savefig('catplot.png')
+    return fig
+
+
+# [10] دالة رسم الخريطة الحرارية (Heat Map)
+def draw_heat_map():
+    # [11] تنظيف البيانات باستبعاد السجلات الخاطئة والشاذة
+    # 1. الضغط الانبساطي أقل من أو يساوي الانقباضي
+    # 2. الطول والوزن يقعان بين النسبة المئوية 2.5% و 97.5%
+    df_heat = df[
+        (df['ap_lo'] <= df['ap_hi']) &
+        (df['height'] >= df['height'].quantile(0.025)) &
+        (df['height'] <= df['height'].quantile(0.975)) &
+        (df['weight'] >= df['weight'].quantile(0.025)) &
+        (df['weight'] <= df['weight'].quantile(0.975))
+    ]
+
+    # [12] حساب مصفوفة الارتباط (Correlation Matrix)
+    corr = df_heat.corr()
+
+    # [13] توليد قناع (Mask) لإخفاء المثلث العلوي المتطابق من المصفوفة
+    mask = np.triu(np.ones_like(corr, dtype=bool))
+
+    # [14] إعداد لوحة الرسم (Matplotlib Figure)
+    fig, ax = plt.subplots(figsize=(12, 12))
+
+    # [15] رسم الخريطة الحرارية باستخدام sns.heatmap
+    # نمرر المصفوفة، القناع، ونحدد صيغة الأرقام العشرية لتكون مرتبة واحدة (.1f)
+    sns.heatmap(
+        corr, 
+        mask=mask, 
+        annot=True, 
+        fmt=".1f", 
+        center=0, 
+        vmin=-0.1, 
+        vmax=0.32, 
+        square=True, 
+        linewidths=.5, 
+        cbar_kws={"shrink": .5}, 
+        ax=ax
+    )
+
+    # [16] سطر مجهز من المنصة لإخراج الصورة (لا تعدله)
+    fig.savefig('heatmap.png')
+    return fig
